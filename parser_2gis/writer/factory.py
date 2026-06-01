@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .writers import CSVWriter, XLSXWriter, FileWriter, JSONWriter
+from .writers import CSVWriter, XLSXWriter, FileWriter, JSONWriter, CodeWriter
 
 from .exceptions import WriterUnknownFileFormat
 
@@ -28,5 +28,7 @@ def get_writer(file_path: str, file_format: str, writer_options: WriterOptions) 
         return CSVWriter(file_path, writer_options)
     elif file_format == 'xlsx':
         return XLSXWriter(file_path, writer_options)
+    elif file_format == 'py':
+        return CodeWriter(file_path, writer_options)
 
     raise WriterUnknownFileFormat('Неизвестный формат файла: %s', file_format)

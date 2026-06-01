@@ -1,0 +1,164 @@
+"""Сбор контактных данных организаций из 2GIS по запросу вида бизнеса.
+
+Модуль строит поисковый URL 2GIS из текстового запроса (например "кафе",
+"стоматология", "автосервис") и названия города, запускает реальный парсинг
+через браузер Google Chrome и выводит контактные данные организаций
+структурированными строками кода (формат `py`, см. `writer/writers/code_writer.py`).
+
+Пример запуска::
+
+    python -m parser_2gis.business "кафе" --city Москва --max-records 20
+
+Результат выводится в консоль структурированными строками `Organization(...)`
+и сохраняется в Python-модуль (по умолчанию `<запрос>_<город>.py`),
+который можно импортировать::
+
+    from кафе_москва import ORGANIZATIONS
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import urllib.parse
+
+from .config import Configuration
+from .logger import logger, setup_cli_logger
+from .paths import data_path
+from .runner import CLIRunner
+
+
+def url_query_encode(query: str) -> str:
+    """URL-кодирование поискового запроса.
+
+    Кириллица (а-яё) и пробелы остаются как есть — так же, как это делает
+    штатный генератор ссылок 2GIS, остальные символы экранируются.
+
+    Args:
+        query: Поисковый запрос.
+
+    Returns:
+        Закодированный запрос.
+    """
+    encoded_characters = []
+    for char in query:
+        char_ord = ord(char.lower())
+        # Не экранируем [а-яё ]
+        if 1072 <= char_ord <= 1103 or char_ord in (1105, 32):
+            encoded_characters.append(char)
+        else:
+            encoded_characters.append(urllib.parse.quote(char, safe=''))
+    return ''.join(encoded_characters)
+
+
+def load_cities() -> list[dict]:
+    """Загрузить список поддерживаемых городов из data/cities.json."""
+    cities_path = data_path() / 'cities.json'
+    if not cities_path.is_file():
+        raise FileNotFoundError(f'Файл {cities_path} не найден')
+    with open(cities_path, 'r', encoding='utf-8') as f:
+        return json.load(f)
+
+
+def find_city(city_name: str) -> dict:
+    """Найти город по названию (регистронезависимо).
+
+    Args:
+        city_name: Название города (например "Москва").
+
+    Returns:
+        Запись города из cities.json (name, code, domain, country_code).
+
+    Raises:
+        ValueError: Если город не найден.
+    """
+    city_name_norm = city_name.strip().lower()
+    for city in load_cities():
+        if city['name'].lower() == city_name_norm:
+            return city
+
+    raise ValueError(f'Город "{city_name}" не найден среди поддерживаемых 2GIS городов')
+
+
+def build_search_url(query: str, city_name: str) -> str:
+    """Построить поисковый URL 2GIS по запросу вида бизнеса и городу.
+
+    Args:
+        query: Запрос вида бизнеса (например "кафе").
+        city_name: Название города (например "Москва").
+
+    Returns:
+        Поисковый URL 2GIS.
+    """
+    city = find_city(city_name)
+    base_url = f'https://2gis.{city["domain"]}/{city["code"]}'
+    rest_url = f'/search/{url_query_encode(query)}/filters/sort=name'
+    return base_url + rest_url
+
+
+def parse_business_contacts(query: str, city_name: str, output_path: str | None = None,
+                            max_records: int = 100, headless: bool = True) -> str:
+    """Спарсить контакты организаций по запросу вида бизнеса.
+
+    Args:
+        query: Запрос вида бизнеса (например "кафе").
+        city_name: Название города (например "Москва").
+        output_path: Путь до результирующего .py файла. Если не указан —
+            формируется автоматически из запроса и города.
+        max_records: Максимальное количество собираемых организаций.
+        headless: Запускать браузер в фоновом режиме.
+
+    Returns:
+        Путь до созданного Python-модуля с данными организаций.
+    """
+    if output_path is None:
+        slug = f'{query}_{city_name}'.lower().replace(' ', '_')
+        output_path = f'{slug}.py'
+
+    url = build_search_url(query, city_name)
+
+    # Конфигурация: формат вывода - структурированный Python-код (`py`).
+    config = Configuration()
+    config.chrome.headless = headless
+    config.parser.max_records = max_records
+
+    setup_cli_logger(config.log)
+    logger.info('Запрос: "%s", город: "%s"', query, city_name)
+    logger.info('URL поиска: %s', url)
+    logger.info('Результат будет сохранён в: %s', output_path)
+
+    runner = CLIRunner([url], output_path, 'py', config)
+    runner.start()
+
+    return output_path
+
+
+def main() -> None:
+    """Точка входа CLI."""
+    arg_parser = argparse.ArgumentParser(
+        'parser-2gis-business',
+        description='Сбор контактов организаций из 2GIS по запросу вида бизнеса '
+                    'с выводом структурированными строками кода.',
+    )
+    arg_parser.add_argument('query', help='Запрос вида бизнеса (например "кафе", "стоматология")')
+    arg_parser.add_argument('-c', '--city', default='Москва', help='Город (по умолчанию: Москва)')
+    arg_parser.add_argument('-o', '--output', default=None,
+                            help='Путь до результирующего .py файла (по умолчанию: <запрос>_<город>.py)')
+    arg_parser.add_argument('-n', '--max-records', type=int, default=100,
+                            help='Максимальное количество организаций (по умолчанию: 100)')
+    arg_parser.add_argument('--show-browser', action='store_true',
+                            help='Показать окно браузера (по умолчанию браузер скрыт)')
+    args = arg_parser.parse_args()
+
+    output_path = parse_business_contacts(
+        query=args.query,
+        city_name=args.city,
+        output_path=args.output,
+        max_records=args.max_records,
+        headless=not args.show_browser,
+    )
+
+    logger.info('Готово. Данные организаций сохранены в %s', output_path)
+
+
+if __name__ == '__main__':
+    main()

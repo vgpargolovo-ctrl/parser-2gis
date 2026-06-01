@@ -44,6 +44,44 @@
   pip install parser-2gis[gui]
   ```
 
+## 🧩 Сбор контактов по запросу вида бизнеса
+Встроенная программа собирает контактные данные организаций из 2GIS прямо
+по текстовому запросу вида бизнеса и городу, запускает реальный парсинг через
+Google Chrome и выводит результат **структурированными строками кода** —
+готовым к импорту Python-модулем со списком `Organization(...)`.
+
+```bash
+# "кафе" в Москве, до 20 организаций -> кафе_москва.py
+python -m parser_2gis.business "кафе" --city Москва --max-records 20
+```
+
+Результат — корректный Python-модуль, который можно импортировать:
+
+```python
+from кафе_москва import ORGANIZATIONS
+
+for org in ORGANIZATIONS:
+    print(org.name, org.phones, org.emails, org.websites)
+```
+
+Каждая организация — отдельная структурированная строка кода:
+
+```python
+ORGANIZATIONS: list[Organization] = [
+    Organization(name='Солнышко', rubrics=['Кафе'], address='Тверская, 1', city='Москва',
+                 phones=['84951234567'], emails=['info@solnyshko.ru'],
+                 websites=['http://solnyshko.ru'], socials={'instagram': ['https://instagram.com/solnyshko']},
+                 point=(55.7, 37.6), url='https://2gis.com/firm/123'),
+    ...
+]
+```
+
+Тот же формат доступен и в основном CLI через `-f py`:
+
+```bash
+parser-2gis -i "https://2gis.ru/moscow/search/кафе" -o out.py -f py
+```
+
 ## 📖 Документация
 Описание работы доступно на [вики](https://github.com/interlark/parser-2gis/wiki).
 

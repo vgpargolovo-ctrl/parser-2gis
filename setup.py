@@ -134,6 +134,9 @@ if __name__ == '__main__':
             "License :: OSI Approved :: GNU Lesser General Public License v3 or later (LGPLv3+)",
         ],
         license='LGPLv3+',
-        entry_points={'console_scripts': ['parser-2gis = parser_2gis:main']},
+        entry_points={'console_scripts': [
+            'parser-2gis = parser_2gis:main',
+            'parser-2gis-business = parser_2gis.business:main',
+        ]},
         cmdclass={'build_standalone': BuildStandaloneCommand}
     )
