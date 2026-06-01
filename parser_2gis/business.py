@@ -18,13 +18,43 @@
 from __future__ import annotations
 
 import argparse
+import glob
 import json
+import os
 import urllib.parse
 
+from .chrome.utils import locate_chrome_path
 from .config import Configuration
 from .logger import logger, setup_cli_logger
 from .paths import data_path
 from .runner import CLIRunner
+
+
+def find_chrome_binary() -> str | None:
+    """Найти исполняемый Chrome/Chromium.
+
+    Сначала пробуем штатный поиск парсера, затем — типичные расположения
+    Chromium от Playwright/Puppeteer (актуально для CI/облачных окружений).
+
+    Returns:
+        Путь до бинаря или None, если не найден.
+    """
+    path = locate_chrome_path()
+    if path:
+        return path
+
+    # Chromium от Playwright / Puppeteer.
+    candidates = [
+        '/opt/pw-browsers/chromium-*/chrome-linux/chrome',
+        os.path.expanduser('~/.cache/ms-playwright/chromium-*/chrome-linux/chrome'),
+        os.path.expanduser('~/.cache/puppeteer/chrome/*/chrome-linux*/chrome'),
+    ]
+    for pattern in candidates:
+        matches = sorted(glob.glob(pattern))
+        if matches:
+            return matches[-1]
+
+    return None
 
 
 def url_query_encode(query: str) -> str:
@@ -96,7 +126,9 @@ def build_search_url(query: str, city_name: str) -> str:
 
 
 def parse_business_contacts(query: str, city_name: str, output_path: str | None = None,
-                            max_records: int = 100, headless: bool = True) -> str:
+                            max_records: int = 100, headless: bool = True,
+                            chrome_path: str | None = None,
+                            ignore_cert_errors: bool = False) -> str:
     """Спарсить контакты организаций по запросу вида бизнеса.
 
     Args:
@@ -106,6 +138,10 @@ def parse_business_contacts(query: str, city_name: str, output_path: str | None 
             формируется автоматически из запроса и города.
         max_records: Максимальное количество собираемых организаций.
         headless: Запускать браузер в фоновом режиме.
+        chrome_path: Явный путь до бинаря Chrome/Chromium. Если не указан —
+            определяется автоматически (включая Chromium от Playwright).
+        ignore_cert_errors: Игнорировать ошибки TLS-сертификатов
+            (для MITM / корпоративных прокси).
 
     Returns:
         Путь до созданного Python-модуля с данными организаций.
@@ -119,11 +155,17 @@ def parse_business_contacts(query: str, city_name: str, output_path: str | None 
     # Конфигурация: формат вывода - структурированный Python-код (`py`).
     config = Configuration()
     config.chrome.headless = headless
+    config.chrome.ignore_certificate_errors = ignore_cert_errors
     config.parser.max_records = max_records
+
+    chrome_path = chrome_path or find_chrome_binary()
+    if chrome_path:
+        config.chrome.binary_path = chrome_path
 
     setup_cli_logger(config.log)
     logger.info('Запрос: "%s", город: "%s"', query, city_name)
     logger.info('URL поиска: %s', url)
+    logger.info('Chrome: %s', chrome_path or 'автоопределение парсером')
     logger.info('Результат будет сохранён в: %s', output_path)
 
     runner = CLIRunner([url], output_path, 'py', config)
@@ -147,6 +189,10 @@ def main() -> None:
                             help='Максимальное количество организаций (по умолчанию: 100)')
     arg_parser.add_argument('--show-browser', action='store_true',
                             help='Показать окно браузера (по умолчанию браузер скрыт)')
+    arg_parser.add_argument('--chrome-path', default=None,
+                            help='Путь до бинаря Chrome/Chromium (по умолчанию определяется автоматически)')
+    arg_parser.add_argument('--ignore-cert-errors', action='store_true',
+                            help='Игнорировать ошибки TLS-сертификатов (для MITM / корпоративных прокси)')
     args = arg_parser.parse_args()
 
     output_path = parse_business_contacts(
@@ -155,6 +201,8 @@ def main() -> None:
         output_path=args.output,
         max_records=args.max_records,
         headless=not args.show_browser,
+        chrome_path=args.chrome_path,
+        ignore_cert_errors=args.ignore_cert_errors,
     )
 
     logger.info('Готово. Данные организаций сохранены в %s', output_path)

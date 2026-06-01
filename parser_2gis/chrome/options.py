@@ -25,6 +25,8 @@ class ChromeOptions(BaseModel):
         disable_images: Disable images.
         silent_browser: Do not show Chrome's output in `stdout`.
         memory_size: Max V8's memory size.
+        ignore_certificate_errors: Ignore TLS certificate errors (useful behind
+            MITM / corporate proxies that re-sign HTTPS traffic).
     """
     binary_path: Optional[pathlib.Path] = None
     start_maximized: bool = False
@@ -32,3 +34,4 @@ class ChromeOptions(BaseModel):
     disable_images: bool = True
     silent_browser: bool = True
     memory_limit: PositiveInt = default_memory_limit()
+    ignore_certificate_errors: bool = False

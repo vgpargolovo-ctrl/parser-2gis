@@ -53,6 +53,10 @@ class ChromeBrowser():
             logger.debug('В Chrome отключены изображения.')
             self._chrome_cmd.append('--blink-settings=imagesEnabled=false')
 
+        if chrome_options.ignore_certificate_errors:
+            logger.debug('В Chrome отключена проверка TLS-сертификатов.')
+            self._chrome_cmd.append('--ignore-certificate-errors')
+
         if chrome_options.silent_browser:
             logger.debug('В Chrome отключен вывод отладочной информации.')
             self._proc = subprocess.Popen(self._chrome_cmd, shell=False,
