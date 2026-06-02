@@ -7,6 +7,7 @@ import urllib.parse
 from typing import TYPE_CHECKING, Optional
 
 from ...chrome import ChromeRemote
+from ...chrome.exceptions import ChromeCallMethodException
 from ...common import wait_until_finished
 from ...logger import logger
 from ..utils import blocked_requests
@@ -131,7 +132,12 @@ class MainParser:
         """
         available_pages = self._get_available_pages()
         if n_page in available_pages:
-            self._chrome_remote.perform_click(available_pages[n_page])
+            try:
+                self._chrome_remote.perform_click(available_pages[n_page])
+            except ChromeCallMethodException:
+                # Pagination link became stale - treat as the end of results.
+                logger.warning('Ссылка пагинации устарела, завершение обхода страниц.')
+                return None
             return n_page
 
         return None
@@ -202,10 +208,18 @@ class MainParser:
             if not walk_page_number:
                 # Iterate through gathered links
                 for link in links:
+                    resp = None
                     for _ in range(3):  # 3 attempts to get response
                         # Click the link to provoke request
                         # with a auth key and secret arguments
-                        self._chrome_remote.perform_click(link)
+                        try:
+                            self._chrome_remote.perform_click(link)
+                        except ChromeCallMethodException:
+                            # DOM node became stale (the page got re-rendered,
+                            # e.g. while the map was loading). Skip the item
+                            # instead of crashing the whole parsing process.
+                            logger.warning('Узел организации устарел (страница перерисовалась), пропуск позиции.')
+                            break
 
                         # Delay between clicks, could be usefull if
                         # 2GIS's anti-bot service become more strict.

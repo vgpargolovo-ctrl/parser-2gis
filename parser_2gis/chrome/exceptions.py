@@ -1,5 +1,6 @@
 from pychrome.exceptions import UserAbortException as ChromeUserAbortException
 from pychrome.exceptions import RuntimeException as ChromeRuntimeException
+from pychrome.exceptions import CallMethodException as ChromeCallMethodException
 
 
 class ChromeException(Exception):
@@ -14,6 +15,7 @@ class ChromePathNotFound(ChromeException):
 __all__ = [
     'ChromeUserAbortException',
     'ChromeRuntimeException',
+    'ChromeCallMethodException',
     'ChromeException',
     'ChromePathNotFound',
 ]
