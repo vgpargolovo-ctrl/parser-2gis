@@ -21,6 +21,8 @@ import argparse
 import glob
 import json
 import os
+import subprocess
+import sys
 import urllib.parse
 
 from .chrome.utils import locate_chrome_path
@@ -80,6 +82,19 @@ def url_query_encode(query: str) -> str:
     return ''.join(encoded_characters)
 
 
+def open_in_default_app(path: str) -> None:
+    """Открыть файл в приложении по умолчанию (например, Excel для .xlsx)."""
+    try:
+        if sys.platform.startswith('win'):
+            os.startfile(path)  # type: ignore[attr-defined]
+        elif sys.platform == 'darwin':
+            subprocess.Popen(['open', path])
+        else:
+            subprocess.Popen(['xdg-open', path])
+    except Exception as e:
+        logger.warning('Не удалось открыть файл автоматически: %s', e)
+
+
 def load_cities() -> list[dict]:
     """Загрузить список поддерживаемых городов из data/cities.json."""
     cities_path = data_path() / 'cities.json'
@@ -132,7 +147,8 @@ def parse_business_contacts(query: str, city_name: str, output_path: str | None 
                             load_images: bool = False,
                             delay: int = 0,
                             fmt: str = 'py',
-                            fix_viewpoint: bool = True) -> str:
+                            fix_viewpoint: bool = True,
+                            open_file: bool = False) -> str:
     """Спарсить контакты организаций по запросу вида бизнеса.
 
     Args:
@@ -156,14 +172,16 @@ def parse_business_contacts(query: str, city_name: str, output_path: str | None 
             или `py` (структурированные строки кода).
         fix_viewpoint: Вырезать viewpoint1/viewpoint2 из запросов карточек
             фирм — обход ошибки API 2GIS "Bound is incorrect".
+        open_file: Открыть готовый файл в приложении по умолчанию (Excel и т.п.).
 
     Returns:
-        Путь до созданного файла с данными организаций.
+        Абсолютный путь до созданного файла с данными организаций.
     """
     if output_path is None:
         slug = f'{query}_{city_name}'.lower().replace(' ', '_')
         output_path = f'{slug}.{fmt}'
 
+    output_path = os.path.abspath(output_path)
     url = build_search_url(query, city_name)
 
     config = Configuration()
@@ -187,6 +205,12 @@ def parse_business_contacts(query: str, city_name: str, output_path: str | None 
 
     runner = CLIRunner([url], output_path, fmt, config)
     runner.start()
+
+    if os.path.isfile(output_path):
+        logger.info('Файл сохранён: %s', output_path)
+        if open_file:
+            logger.info('Открываю файл в приложении по умолчанию...')
+            open_in_default_app(output_path)
 
     return output_path
 
@@ -220,6 +244,8 @@ def main() -> None:
     arg_parser.add_argument('--no-fix-viewpoint', dest='fix_viewpoint', action='store_false',
                             help='Не вырезать viewpoint из запросов (по умолчанию вырезается — '
                                  'обход ошибки "Bound is incorrect")')
+    arg_parser.add_argument('--open', dest='open_file', action='store_true',
+                            help='Открыть готовый файл в приложении по умолчанию (Excel и т.п.)')
     args = arg_parser.parse_args()
 
     output_path = parse_business_contacts(
@@ -234,6 +260,7 @@ def main() -> None:
         delay=args.delay,
         fmt=args.format,
         fix_viewpoint=args.fix_viewpoint,
+        open_file=args.open_file,
     )
 
     logger.info('Готово. Данные организаций сохранены в %s', output_path)
