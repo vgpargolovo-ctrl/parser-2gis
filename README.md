@@ -54,10 +54,16 @@ Google Chrome и выводит результат **структурирова�
 # "кафе" в Москве, до 20 организаций -> кафе_москва.py
 python -m parser_2gis.business "кафе" --city Москва --max-records 20
 
+# Выгрузка контактов в таблицу Excel -> кафе_москва.xlsx
+python -m parser_2gis.business "кафе" --city Москва -n 20 -f xlsx
+
 # За корпоративным / MITM-прокси и с явным путём до браузера:
 python -m parser_2gis.business "кафе" -c Москва -n 20 \
     --chrome-path /usr/bin/google-chrome --ignore-cert-errors
 ```
+
+Доступные форматы (`-f`): `xlsx` (Excel), `csv`, `json`, `py` (строки кода).
+Если API 2GIS отвечает `Bound is incorrect` — добавьте `--load-images`.
 
 > **Доступ в сеть.** Парсеру нужен исходящий доступ к доменам 2GIS. Если вы
 > запускаете его в изолированном окружении с allowlist'ом, добавьте в него:

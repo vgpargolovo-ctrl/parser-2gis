@@ -130,14 +130,15 @@ def parse_business_contacts(query: str, city_name: str, output_path: str | None 
                             chrome_path: str | None = None,
                             ignore_cert_errors: bool = False,
                             load_images: bool = False,
-                            delay: int = 0) -> str:
+                            delay: int = 0,
+                            fmt: str = 'py') -> str:
     """Спарсить контакты организаций по запросу вида бизнеса.
 
     Args:
         query: Запрос вида бизнеса (например "кафе").
         city_name: Название города (например "Москва").
-        output_path: Путь до результирующего .py файла. Если не указан —
-            формируется автоматически из запроса и города.
+        output_path: Путь до результирующего файла. Если не указан —
+            формируется автоматически из запроса, города и формата.
         max_records: Максимальное количество собираемых организаций.
         headless: Запускать браузер в фоновом режиме.
         chrome_path: Явный путь до бинаря Chrome/Chromium. Если не указан —
@@ -150,17 +151,18 @@ def parse_business_contacts(query: str, city_name: str, output_path: str | None 
             требует больше памяти.
         delay: Задержка между кликами по организациям в миллисекундах
             (помогает против анти-бот ограничений 2GIS).
+        fmt: Формат результата: `xlsx` (таблица Excel), `csv`, `json`
+            или `py` (структурированные строки кода).
 
     Returns:
-        Путь до созданного Python-модуля с данными организаций.
+        Путь до созданного файла с данными организаций.
     """
     if output_path is None:
         slug = f'{query}_{city_name}'.lower().replace(' ', '_')
-        output_path = f'{slug}.py'
+        output_path = f'{slug}.{fmt}'
 
     url = build_search_url(query, city_name)
 
-    # Конфигурация: формат вывода - структурированный Python-код (`py`).
     config = Configuration()
     config.chrome.headless = headless
     config.chrome.ignore_certificate_errors = ignore_cert_errors
@@ -176,9 +178,10 @@ def parse_business_contacts(query: str, city_name: str, output_path: str | None 
     logger.info('Запрос: "%s", город: "%s"', query, city_name)
     logger.info('URL поиска: %s', url)
     logger.info('Chrome: %s', chrome_path or 'автоопределение парсером')
+    logger.info('Формат: %s', fmt)
     logger.info('Результат будет сохранён в: %s', output_path)
 
-    runner = CLIRunner([url], output_path, 'py', config)
+    runner = CLIRunner([url], output_path, fmt, config)
     runner.start()
 
     return output_path
@@ -197,6 +200,8 @@ def main() -> None:
                             help='Путь до результирующего .py файла (по умолчанию: <запрос>_<город>.py)')
     arg_parser.add_argument('-n', '--max-records', type=int, default=100,
                             help='Максимальное количество организаций (по умолчанию: 100)')
+    arg_parser.add_argument('-f', '--format', choices=['xlsx', 'csv', 'json', 'py'], default='py',
+                            help='Формат результата: xlsx (Excel), csv, json, py (по умолчанию: py)')
     arg_parser.add_argument('--show-browser', action='store_true',
                             help='Показать окно браузера (по умолчанию браузер скрыт)')
     arg_parser.add_argument('--chrome-path', default=None,
@@ -220,6 +225,7 @@ def main() -> None:
         ignore_cert_errors=args.ignore_cert_errors,
         load_images=args.load_images,
         delay=args.delay,
+        fmt=args.format,
     )
 
     logger.info('Готово. Данные организаций сохранены в %s', output_path)
