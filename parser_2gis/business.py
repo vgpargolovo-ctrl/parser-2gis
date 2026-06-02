@@ -131,7 +131,8 @@ def parse_business_contacts(query: str, city_name: str, output_path: str | None 
                             ignore_cert_errors: bool = False,
                             load_images: bool = False,
                             delay: int = 0,
-                            fmt: str = 'py') -> str:
+                            fmt: str = 'py',
+                            fix_viewpoint: bool = True) -> str:
     """Спарсить контакты организаций по запросу вида бизнеса.
 
     Args:
@@ -153,6 +154,8 @@ def parse_business_contacts(query: str, city_name: str, output_path: str | None 
             (помогает против анти-бот ограничений 2GIS).
         fmt: Формат результата: `xlsx` (таблица Excel), `csv`, `json`
             или `py` (структурированные строки кода).
+        fix_viewpoint: Вырезать viewpoint1/viewpoint2 из запросов карточек
+            фирм — обход ошибки API 2GIS "Bound is incorrect".
 
     Returns:
         Путь до созданного файла с данными организаций.
@@ -169,6 +172,7 @@ def parse_business_contacts(query: str, city_name: str, output_path: str | None 
     config.chrome.disable_images = not load_images
     config.parser.max_records = max_records
     config.parser.delay_between_clicks = delay
+    config.parser.fix_viewpoint = fix_viewpoint
 
     chrome_path = chrome_path or find_chrome_binary()
     if chrome_path:
@@ -213,6 +217,9 @@ def main() -> None:
                                  '(viewpoint1/viewpoint2), но медленнее')
     arg_parser.add_argument('--delay', type=int, default=0,
                             help='Задержка между кликами по организациям, мс (против анти-бота 2GIS)')
+    arg_parser.add_argument('--no-fix-viewpoint', dest='fix_viewpoint', action='store_false',
+                            help='Не вырезать viewpoint из запросов (по умолчанию вырезается — '
+                                 'обход ошибки "Bound is incorrect")')
     args = arg_parser.parse_args()
 
     output_path = parse_business_contacts(
@@ -226,6 +233,7 @@ def main() -> None:
         load_images=args.load_images,
         delay=args.delay,
         fmt=args.format,
+        fix_viewpoint=args.fix_viewpoint,
     )
 
     logger.info('Готово. Данные организаций сохранены в %s', output_path)

@@ -51,6 +51,27 @@ class MainParser:
         blocked_urls = blocked_requests(extended=chrome_options.disable_images)
         self._chrome_remote.add_blocked_requests(blocked_urls)
 
+        # Work around 2GIS API error "Bound is incorrect" by stripping invalid
+        # viewpoint1/viewpoint2 params from the firm card (items/byid) requests.
+        if self._options.fix_viewpoint:
+            self._chrome_remote.add_url_rewriter('*/items/byid*', self._strip_viewpoint)
+
+    @staticmethod
+    def _strip_viewpoint(url: str) -> Optional[str]:
+        """Remove viewpoint1/viewpoint2 query params from `url`.
+
+        Returns the rewritten URL, or `None` if there is nothing to strip.
+        """
+        if 'viewpoint1' not in url and 'viewpoint2' not in url:
+            return None
+
+        parts = urllib.parse.urlsplit(url)
+        query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+        query = [(k, v) for k, v in query if k not in ('viewpoint1', 'viewpoint2')]
+        new_query = urllib.parse.urlencode(query)
+        return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path,
+                                        new_query, parts.fragment))
+
     @staticmethod
     def url_pattern():
         """URL pattern for the parser."""

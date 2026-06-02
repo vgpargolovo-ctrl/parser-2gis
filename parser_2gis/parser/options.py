@@ -21,9 +21,13 @@ class ParserOptions(BaseModel):
         max_records: Max number of records to parse from one URL.
         use_gc: Use Garbage Collector.
         gc_pages_interval: Run Garbage Collector every N pages (if `use_gc` enabled).
+        fix_viewpoint: Strip viewpoint1/viewpoint2 query params from the firm
+            card (items/byid) requests. Works around the 2GIS API error
+            "Bound is incorrect" caused by invalid map viewpoints.
     """
     skip_404_response: bool = True
     delay_between_clicks: NonNegativeInt = 0
     max_records: PositiveInt = default_max_records()
     use_gc: bool = False
     gc_pages_interval: PositiveInt = 10
+    fix_viewpoint: bool = True

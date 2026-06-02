@@ -337,6 +337,51 @@ class ChromeRemote:
             # Oops! Looks like an old browser, pass
             return False
 
+    def add_url_rewriter(self, url_pattern: str,
+                         rewriter: Callable[[str], Optional[str]]) -> bool:
+        """Intercept outgoing requests matching `url_pattern` and rewrite their URL.
+
+        Uses the Fetch domain to pause matching requests, apply `rewriter` to
+        the URL and continue the request (optionally with a modified URL).
+        Non-matching requests are not affected.
+
+        Args:
+            url_pattern: Fetch URL pattern with wildcards ('*'),
+                e.g. ``'*/items/byid*'``.
+            rewriter: Callable that takes the request URL and returns a new URL,
+                or ``None`` to leave the URL unchanged.
+
+        Returns:
+            `True` on success, `False` if the Fetch domain is unavailable.
+        """
+        def requestPaused(**kwargs) -> None:
+            request_id = kwargs['requestId']
+            url = kwargs['request']['url']
+
+            new_url = None
+            try:
+                new_url = rewriter(url)
+            except Exception:
+                new_url = None
+
+            try:
+                if new_url and new_url != url:
+                    self._chrome_tab.Fetch.continueRequest(requestId=request_id, url=new_url)
+                else:
+                    self._chrome_tab.Fetch.continueRequest(requestId=request_id)
+            except pychrome.CallMethodException:
+                # Request is already gone, nothing to continue.
+                pass
+
+        try:
+            self._chrome_tab.Fetch.requestPaused = requestPaused
+            self._chrome_tab.Fetch.enable(patterns=[{'urlPattern': url_pattern,
+                                                     'requestStage': 'Request'}])
+            return True
+        except pychrome.CallMethodException:
+            # Oops! Looks like an old browser, pass
+            return False
+
     def execute_script(self, expression: str) -> Any:
         """Execute script.
 

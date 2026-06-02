@@ -74,3 +74,18 @@ def test_build_search_url():
 def test_url_query_encode_keeps_cyrillic_escapes_rest():
     assert url_query_encode('кафе') == 'кафе'
     assert url_query_encode('кафе & бар') == 'кафе %26 бар'
+
+
+def test_strip_viewpoint_removes_bound_params():
+    """Workaround for 2GIS "Bound is incorrect": viewpoints are stripped."""
+    from parser_2gis.parser.parsers.main import MainParser
+
+    url = ('https://catalog.api.2gis.ru/3.0/items/byid?id=123&key=ABC'
+           '&viewpoint1=37.5%2C55.9&viewpoint2=37.8%2C55.7&fields=items.point')
+    out = MainParser._strip_viewpoint(url)
+    assert 'viewpoint1' not in out
+    assert 'viewpoint2' not in out
+    assert 'id=123' in out and 'key=ABC' in out and 'fields=items.point' in out
+
+    # Nothing to strip -> None (URL left untouched)
+    assert MainParser._strip_viewpoint('https://catalog.api.2gis.ru/3.0/items/byid?id=1') is None
