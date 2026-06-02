@@ -128,7 +128,9 @@ def build_search_url(query: str, city_name: str) -> str:
 def parse_business_contacts(query: str, city_name: str, output_path: str | None = None,
                             max_records: int = 100, headless: bool = True,
                             chrome_path: str | None = None,
-                            ignore_cert_errors: bool = False) -> str:
+                            ignore_cert_errors: bool = False,
+                            load_images: bool = False,
+                            delay: int = 0) -> str:
     """Спарсить контакты организаций по запросу вида бизнеса.
 
     Args:
@@ -142,6 +144,12 @@ def parse_business_contacts(query: str, city_name: str, output_path: str | None 
             определяется автоматически (включая Chromium от Playwright).
         ignore_cert_errors: Игнорировать ошибки TLS-сертификатов
             (для MITM / корпоративных прокси).
+        load_images: Загружать карту/стили/изображения. Лечит ошибку API
+            "Bound is incorrect" (viewpoint1/viewpoint2), т.к. карточки фирм
+            берут координаты из инициализированной карты. Медленнее и
+            требует больше памяти.
+        delay: Задержка между кликами по организациям в миллисекундах
+            (помогает против анти-бот ограничений 2GIS).
 
     Returns:
         Путь до созданного Python-модуля с данными организаций.
@@ -156,7 +164,9 @@ def parse_business_contacts(query: str, city_name: str, output_path: str | None 
     config = Configuration()
     config.chrome.headless = headless
     config.chrome.ignore_certificate_errors = ignore_cert_errors
+    config.chrome.disable_images = not load_images
     config.parser.max_records = max_records
+    config.parser.delay_between_clicks = delay
 
     chrome_path = chrome_path or find_chrome_binary()
     if chrome_path:
@@ -193,6 +203,11 @@ def main() -> None:
                             help='Путь до бинаря Chrome/Chromium (по умолчанию определяется автоматически)')
     arg_parser.add_argument('--ignore-cert-errors', action='store_true',
                             help='Игнорировать ошибки TLS-сертификатов (для MITM / корпоративных прокси)')
+    arg_parser.add_argument('--load-images', action='store_true',
+                            help='Загружать карту/изображения. Лечит ошибку "Bound is incorrect" '
+                                 '(viewpoint1/viewpoint2), но медленнее')
+    arg_parser.add_argument('--delay', type=int, default=0,
+                            help='Задержка между кликами по организациям, мс (против анти-бота 2GIS)')
     args = arg_parser.parse_args()
 
     output_path = parse_business_contacts(
@@ -203,6 +218,8 @@ def main() -> None:
         headless=not args.show_browser,
         chrome_path=args.chrome_path,
         ignore_cert_errors=args.ignore_cert_errors,
+        load_images=args.load_images,
+        delay=args.delay,
     )
 
     logger.info('Готово. Данные организаций сохранены в %s', output_path)
